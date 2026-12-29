@@ -2,8 +2,8 @@
 
 It is Friday, 5:58 PM. Up to five colleagues sit around one round desk on wheels. Nothing drives it except their fire extinguishers. They push it through reception, accounts, the record room and the canteen, and punch out before the boss finds more work.
 
-- **Play:** not deployed yet. See "Run it" below.
-- **Big screen for an event:** add `/?screen=1` to the link. It shows a QR code, the race and the standings.
+- **Play:** https://all-hands-on-desk-production.up.railway.app
+- **Big screen for an event:** open https://all-hands-on-desk-production.up.railway.app/?screen=1. It shows a QR code, the race and the standings.
 
 ## How to play
 
@@ -65,7 +65,7 @@ Two things made corners stutter, and both were found by measuring. Progress alon
 
 ## Limits
 
-- Rooms live in memory on one server, so a restart ends games in progress.
+- Rooms live in memory on one server, so a restart ends games in progress. That is also why it runs on Railway, as one always-on server in Singapore, and not on serverless functions.
 - iPhones do not support vibration in the browser.
 
 ## Run it
