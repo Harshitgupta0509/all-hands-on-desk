@@ -13,7 +13,7 @@ export const T = { // tuning
 };
 
 export class Race {
-  constructor(crews, { rng = Math.random, surprises = true, map = crews.length > 1 ? M.WIDE : M.SMALL } = {}) {
+  constructor(crews, { rng = Math.random, surprises = true, level = 2, map = M.office(crews.length > 1, level) } = {}) {
     Object.assign(this, { t: -T.countdown, rng, surprises, map, events: [], done: false, firstFinish: null, puddles: [], pid: 0, gust: null, dark: 0 });
     const w = this.world = new World({ gravity: Vec2(0, 0) });
     const solid = { friction: 0.25, restitution: 0.45 };
@@ -44,8 +44,9 @@ export class Race {
       }
       for (const d of [A, B]) if (fresh(d)) { d.hitT = this.t; this.emit('hit', { i: this.desks.indexOf(d), p: +p.toFixed(2) }); }
     });
-    this.bossAt = [16 + rng() * 6, 44 + rng() * 10, 80 + rng() * 10];
-    this.boss = null; this.swapAt = 30 + rng() * 6;
+    const L = map.level; // visits by the boss, and transfer orders, per level
+    this.bossAt = [[], [30], [16, 44, 80], [12, 32, 52, 72, 92, 112]][L].map((s) => s + rng() * (L === 3 ? 5 : 8));
+    this.boss = null; this.swapAt = [[], [], [30], [24, 62]][L].map((s) => s + rng() * 6);
   }
   emit(k, d = {}) { this.events.push({ k, t: +this.t.toFixed(3), ...d }); }
   addChair(x, y) {
@@ -96,7 +97,7 @@ export class Race {
       this.emit('boss', { from: this.boss.from, to: this.boss.to });
     }
     if (this.boss && t > this.boss.to) this.boss = null;
-    if (this.swapAt && t > this.swapAt && !this.boss) { this.swapAt = 0; this.emit('swapWarn'); this.swapDo = t + 2.2; }
+    if (this.swapAt.length && t > this.swapAt[0] && !this.boss) { this.swapAt.shift(); this.emit('swapWarn'); this.swapDo = t + 2.2; }
     if (this.swapDo && t > this.swapDo) { this.swapDo = 0; this.emit('swap'); }
   }
   drive(d, t) {
@@ -146,9 +147,11 @@ export class Race {
     d.seats.forEach((s) => { const o = spray(s, b.getAngle(), wx, wy); s.aim = o.aim; s.on = !boss && o.on ? 1 : 0; });
   }
   standings() {
-    return this.desks.map((d, i) => ({ i, crew: d.crew.id, bot: d.bot, time: d.fin === null ? null : +(d.fin + d.pen).toFixed(2), pen: d.pen, pct: Math.round(100 * Math.min(1, d.best / this.map.LENGTH)) }))
+    return this.desks.map((d, i) => ({ i, crew: d.crew.id, bot: d.bot, time: d.fin === null ? null : +(d.fin + d.pen).toFixed(2), pen: d.pen, score: this.score(d), pct: Math.round(100 * Math.min(1, d.best / this.map.LENGTH)) }))
       .sort((a, b) => (a.time ?? 1e6 - a.pct) - (b.time ?? 1e6 - b.pct));
   }
+  // Time that counts towards the total. Not there yet? The rest of the route counts at a slow but steady pace.
+  score(d) { return +(d.pen + (d.fin ?? this.t + 0.9 * 100 * (1 - Math.min(1, d.best / this.map.LENGTH)))).toFixed(2); }
   // Compact numbers only: this goes to every phone 25 times a second.
   // Each seat is one integer: aim (1024 steps), tank (32 steps), lock, fire.
   snapshot() {

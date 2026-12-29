@@ -13,7 +13,7 @@ export class Office {
     this.cam = new THREE.PerspectiveCamera(50, 1, 0.5, 90);
     this.hemi = new THREE.HemisphereLight('#fff6e0', '#b99a78', 2.1); s.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#ffdfae', 2.3); const sh = this.sun.shadow; this.sun.castShadow = true; sh.mapSize.set(1024, 1024); sh.camera.left = sh.camera.bottom = -13; sh.camera.right = sh.camera.top = 13; sh.camera.far = 50; sh.bias = -0.0006; sh.normalBias = 0.03; s.add(this.sun, this.sun.target);
-    this.lamp = new THREE.PointLight('#ffd58a', 0, 9, 1.2); s.add(this.lamp); this.offices = {}; this.aim = 0;
+    this.lamp = new THREE.PointLight('#ffd58a', 0, 9, 1.2); s.add(this.lamp); this.aim = 0;
     this.desks = []; this.snaps = []; this.off = null; this.look = new THREE.Vector3(); this.yaw = 0; this.shake = 0; this.follow = 0; this.mine = -1; this.dark = this.gustTo = -99; this.wind = 0; this.idle = 0; this.puddles = new Map(); this.seat = -1; this.slow = 0; this.frames = 0;
     this.use(false); this.effects(); this.last = performance.now(); addEventListener('resize', () => this.size()); this.size();
     new ResizeObserver(() => this.size()).observe(el);
@@ -24,11 +24,11 @@ export class Office {
     m.rotation.set(-Math.PI / 2, 0, rot - Math.PI / 2); m.position.set(x, 0.012, -y); m.receiveShadow = true; m.renderOrder = 1; this.g.add(m); return m;
   }
   poster(tex, x, y, h, w, t, ry) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, t), new THREE.MeshLambertMaterial({ map: tex })); m.position.set(x, h, -y); m.rotation.y = ry; this.g.add(m); return m; }
-  // Two offices share one art kit. Each is built the first time it is needed.
-  use(wide) {
-    if (this.map?.wide === wide) return; for (const o of Object.values(this.offices)) o.g.visible = false; this.map = wide ? M.WIDE : M.SMALL;
-    if (!this.offices[wide]) { this.g = new THREE.Group(); this.s.add(this.g); this.building(this.map); this.offices[wide] = { g: this.g, fans: this.fans, movers: this.movers, chairs: this.chairs, fanMat: this.fanMat, sunPatch: this.sunPatch }; }
-    Object.assign(this, this.offices[wide]); this.g.visible = true; this.setPuddles(this.map.PUDDLES.map(([x, y, r], id) => ({ id, x, y, r, until: 1e9 }))); this.size();
+  // One office at a time: each size and level is built when needed and the old one is freed.
+  use(wide, level = 1) {
+    const map = M.office(wide, level); if (this.map === map) return; this.map = map; this.setPuddles([]);
+    if (this.g) { this.s.remove(this.g); this.g.traverse((o) => { o.geometry?.dispose(); if (o.material?.map) { o.material.map.dispose(); o.material.dispose(); } }); }
+    this.g = new THREE.Group(); this.s.add(this.g); this.building(map); this.setPuddles(this.map.PUDDLES.map(([x, y, r], id) => ({ id, x, y, r, until: 1e9 }))); this.size();
   }
   building(M) {
     const s = this.g, Y = M.y, L = M.LW; ['terrazzo', 'mosaic', 'oxide', 'checker'].forEach((n, i) => {
@@ -85,9 +85,15 @@ export class Office {
   // ---- race
   load(race) {
     for (const d of this.desks) { this.s.remove(d.g); d.body.geometry.dispose(); d.riders.forEach((r) => r.geometry.dispose()); d.tag.material.map.dispose(); }
-    this.use(race.wide); this.off = null; this.snaps = []; this.setPuddles(race.puddles); this.dark = this.gustTo = -99; this.idle = 0; this.sg.attributes.position.array.fill(0); this.sg.attributes.position.needsUpdate = true;
+    this.use(race.wide, race.level); this.off = null; this.snaps = []; this.setPuddles(race.puddles); this.dark = this.gustTo = -99; this.idle = 0; this.sg.attributes.position.array.fill(0); this.sg.attributes.position.needsUpdate = true;
     this.desks = race.desks.map((c, i) => { const d = { ...c, rot: race.rot, x: this.map.START[i][0], y: this.map.START[i][1], a: 0, s: 2, fire: 0, lock: 0, aims: [], tanks: [], tilt: 0, roll: 0, vx: 0, vy: 0 }; this.model(d); return d; });
-    this.push(race.snap); this.snapCam = true;
+    this.push(race.snap); this.snapCam = true; this.warm();
+  }
+  // Draw the whole office once during the countdown. Otherwise each room is sent to
+  // the graphics chip the first time it comes into view, which stutters at the corners.
+  warm() {
+    const all = []; this.s.traverse((o) => { if (o.frustumCulled) { all.push(o); o.frustumCulled = false; } });
+    this.r.render(this.s, this.cam); for (const o of all) o.frustumCulled = true;
   }
   model(d) {
     if (d.bot) d.seats = [0, 4, 3, 1].map((look) => ({ look }));
@@ -144,7 +150,9 @@ export class Office {
     if (d && !this.idle) { [x, y] = [d.x, d.y]; const a = this.map.at(d.s - 1), b = this.map.at(d.s + 7); h = Math.atan2(b[1] - a[1], b[0] - a[0]); if (d.s > this.map.LENGTH - 6) h = Math.PI; }
     else { const s = 6 + (now * 1.6) % (this.map.LENGTH - 14);[x, y] = this.map.at(s); const a = this.map.at(s - 2), b = this.map.at(s + 8); h = Math.atan2(b[1] - a[1], b[0] - a[0]); el = 0.8; } // menu: a slow stroll through the office
     // The camera follows the corridor, not the desk's spin, so nobody gets dizzy.
-    const k = this.snapCam ? 1 : 1 - Math.exp(-2.4 * dt), kp = this.snapCam ? 1 : 1 - Math.exp(-9 * dt); this.snapCam = false; this.yaw += wrap(h - this.yaw) * k;
+    const kp = this.snapCam ? 1 : 1 - Math.exp(-9 * dt); 
+    // Turns like a real camera on a spring: it eases in and out of every corner.
+    if (this.snapCam) { this.yaw = h; this.yawV = 0; } else { const w = 4.6; this.yawV = (this.yawV ?? 0) + (w * w * wrap(h - this.yaw) - 2 * w * (this.yawV ?? 0)) * dt; this.yaw += this.yawV * dt; } this.snapCam = false;
     const ahead = d && !this.idle ? 2.3 : 1, tx = x + Math.cos(this.yaw) * ahead, ty = y + Math.sin(this.yaw) * ahead; this.look.x = lerp(this.look.x, tx, kp); this.look.z = lerp(this.look.z, -ty, kp);
     this.shake *= Math.exp(-8 * dt); const q = calm ? 0 : this.shake * 0.28, r = Math.cos(el) * dist; this.cam.position.set(this.look.x - Math.cos(this.yaw) * r + Math.sin(now * 71) * q, Math.sin(el) * dist + Math.sin(now * 83) * q, this.look.z + Math.sin(this.yaw) * r); this.cam.lookAt(this.look);
     this.sun.position.set(this.look.x - 7, 17, this.look.z + 9); this.sun.target.position.copy(this.look);

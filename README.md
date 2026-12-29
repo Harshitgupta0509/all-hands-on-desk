@@ -2,7 +2,7 @@
 
 It is Friday, 5:58 PM. Up to five colleagues sit around one round desk on wheels. Nothing drives it except their fire extinguishers. They push it through reception, accounts, the record room and the canteen, and punch out before the boss finds more work.
 
-- **Play:** _add live link_
+- **Play:** not deployed yet. See "Run it" below.
 - **Big screen for an event:** add `/?screen=1` to the link. It shows a QR code, the race and the standings.
 
 ## How to play
@@ -13,7 +13,21 @@ It is Friday, 5:58 PM. Up to five colleagues sit around one round desk on wheels
 4. An extinguisher empties after about 5 seconds and refills when you let go, so take turns.
 5. When the boss appears, stop spraying. Getting caught costs 3 seconds.
 
-On a computer: Left and Right arrows move you, Space sprays. On a phone: the two arrow buttons (or drag the dial) and the big Spray button. Playing alone, you get the whole rim and two computer desks to race.
+On a computer: Left and Right arrows move you, Space sprays. On a phone: the two arrow buttons (or drag the dial) and the big Spray button. Playing alone, you get the whole rim.
+
+## Three levels
+
+| Level | What changes |
+|---|---|
+| 1. Slow Monday | Clear floor. The boss visits once. |
+| 2. Busy Wednesday | More furniture, more spilled chai, and a transfer order that moves everyone one place round. |
+| 3. Friday, 5:58 PM | Tight gaps, slippery floor, strong wind. The boss keeps coming back. |
+
+- **One team (1 to 5 people)** races two computer desks on all three levels. They get faster on each one. The host can switch them off.
+- **Two to four teams** race each other on all three levels, with no computer desks.
+- **Five or more teams** play a tournament: heats on level 1, then the finalists race levels 2 and 3.
+
+The lowest total time wins. A desk that has not finished when the level ends gets an estimated time, marked with `~`.
 
 ## Choices
 
@@ -25,7 +39,7 @@ On a computer: Left and Right arrows move you, Space sprays. On a phone: the two
 
 **Fair for any team size.** Push per player is balanced, so teams of 1 to 5 have about the same best speed. If a phone dies, the rim is shared again between the others at once, and the seat comes back on reconnecting.
 
-**From a small team to the whole office.** One team plays alone against the clock. With more teams the office gets 40% wider, up to four desks race at once, and ramming is part of the game: a good hit bends the other desk's path and spins it, so its team loses their aim. With more than four teams it becomes a tournament. All heats run at the same time, so everyone plays in round one, and it ends in one final. Rooms are capped at 120 people.
+**From a small team to the whole office.** One team always has two computer desks to beat. With more teams the office gets 40% wider, up to four desks race at once, and ramming is part of the game: a good hit bends the other desk's path and spins it, so its team loses their aim. With more than four teams it becomes a tournament. All heats run at the same time, so everyone plays in round one, and it ends in one final. Rooms are capped at 120 people.
 
 **People choose their teams.** Players can move, start a team and name it after their department. The host can also mix everyone into even teams.
 
@@ -41,9 +55,13 @@ Inspired by the co-op steering in *Fart Together*. The theme, controls, tourname
 
 ## Tested
 
-- `npm test` covers steering, rim slices, ramming, teams, dropped phones, voting and tournament brackets for every group from 1 to 120 people.
-- `node scripts/tune.js` checks the route is clear and simulates players with 0.3 to 0.45 s reactions. A race takes them roughly 70 to 95 seconds.
+- `npm test` covers steering, rim slices, ramming, teams, dropped phones, voting, the three levels and tournament brackets for every group from 1 to 120 people.
+- `node scripts/tune.js` checks the route is clear and simulates players with 0.3 to 0.45 s reactions. A level takes them roughly 65 to 100 seconds.
 - `node scripts/crowd.js 60` plays a whole tournament with simulated players.
+
+## Smoothness
+
+Two things made corners stutter, and both were found by measuring. Progress along the route moved in half-metre steps, which jerked the camera back and forth; it is now continuous and the camera turns on a spring. Rooms were also sent to the graphics chip the first time they came into view, costing 25 to 37 ms; the whole office is now drawn once during the countdown.
 
 ## Limits
 
@@ -61,9 +79,9 @@ Open http://localhost:3000. Phones on the same Wi-Fi can use the computer's IP a
 
 | Folder | What is in it |
 |---|---|
-| `shared/map.js` | Both floor plans, the route and the rim slices, used by server and phones |
+| `shared/map.js` | Both floor plans, the levels, the route and the rim slices, used by server and phones |
 | `server/sim.js` | Physics, surprises, one race |
-| `server/room.js` | Players, teams, tournament |
+| `server/room.js` | Players, teams, levels, tournament |
 | `client/` | 3D office, sound, screens |
 
 Built with Node.js, Socket.IO, planck.js and Three.js, with AI assistance (Claude).

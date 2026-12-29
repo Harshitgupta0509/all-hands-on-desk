@@ -1,10 +1,10 @@
 // A room: people, teams, and the tournament. One race if the crews fit in one
 // heat; otherwise every heat runs at the same time, then a final.
 import { Race } from './sim.js';
-import { CREWS, MAX_CREW } from '../shared/map.js';
+import { CREWS, MAX_CREW, LEVELS } from '../shared/map.js';
 
 export const PER_HEAT = 4, MAX_PLAYERS = 120;
-const VOTE_EVERY = 11, AUTO_EVERY = 17, KINDS = ['chai', 'chairs', 'gust', 'dark'];
+const VOTE_EVERY = 11, AUTO_EVERY = [0, 26, 17, 12], LAST = LEVELS.length - 1, RIVALS = [null, [0.35, 0.1], [0.5, 0.25], [0.75, 0.5]], KINDS = ['chai', 'chairs', 'gust', 'dark'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v | 0));
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -71,21 +71,26 @@ export class Room {
     this.tidy(); this.round = 0; for (const p of this.humans()) p.active = true; // anyone who joins later waits for the next game this.history = []; this.champion = null;
     this.nextRound(this.crews.map((c) => c.id));
   }
+  // Up to four teams race levels 1, 2 and 3; the lowest total time wins.
+  // More teams: heats on level 1, then the finalists race levels 2 and 3.
   nextRound(ids) {
-    this.round++; const plan = planRound(ids); this.advance = plan.advance; this.results = null;
-    this.label = plan.advance ? `Round ${this.round}` : this.round > 1 ? 'Final' : 'Race';
-    this.races = plan.heats.map((h, k) => {
+    this.round++; const plan = planRound(ids); this.advance = plan.advance; this.splits = new Map(); this.ids = ids; this.level = plan.advance || this.round === 1 ? 1 : 2;
+    this.label = plan.advance ? `Round ${this.round}` : this.round > 1 ? 'Final' : ''; this.play(plan.heats);
+  }
+  play(heats) {
+    this.results = null; const ids = this.ids;
+    this.races = heats.map((h, k) => {
       const crews = h.map((id) => ({ id, name: this.crew(id).name, color: this.crew(id).color }));
       if (ids.length === 1 && this.withRivals()) { // one team alone can race two computer desks
         const free = CREWS.filter((c) => c[0] !== this.crew(ids[0]).base);
-        crews.push({ id: -1, bot: true, name: free[0][0], color: free[0][1], skill: 0.5 }, { id: -2, bot: true, name: free[1][0], color: free[1][1], skill: 0.25 });
+        crews.push({ id: -1, bot: true, name: free[0][0], color: free[0][1], skill: RIVALS[this.level][0] }, { id: -2, bot: true, name: free[1][0], color: free[1][1], skill: RIVALS[this.level][1] });
       }
-      const r = new Race(crews); r.k = k; r.crews = crews; r.rot = 0; r.voteAt = VOTE_EVERY - 1; r.tick = 0; return r;
+      const r = new Race(crews, { level: this.level }); r.k = k; r.crews = crews; r.rot = 0; r.voteAt = VOTE_EVERY - 1; r.tick = 0; return r;
     });
     this.phase = 'race'; this.votes = new Map(); this.seatAll(); this.push();
     for (const s of this.io.sockets.adapter.rooms.get(this.ch) ?? []) this.watch(this.io.sockets.sockets.get(s));
   }
-  withRivals() { return this.rivals ?? this.players.size === 1; } // by default only when you are alone
+  withRivals() { return this.rivals ?? true; } // one team always has someone to beat, unless the host turns it off
   raceOf(p) { return !p.active ? -1 : this.races.findIndex((r) => r.crews.some((c) => c.id === p.crew)); }
   // Split each desk's rim between whoever is online. Runs again whenever
   // somebody drops or returns, so a dead phone never leaves a gap.
@@ -111,7 +116,7 @@ export class Room {
     sock.data.k = k; sock.join(this.ch + ':' + k);
     const r = this.races[k];
     sock.emit('race', {
-      k, n: this.races.length, label: this.label, best: this.best, voter: mine < 0,
+      k, n: this.races.length, label: this.label, level: this.level, best: this.best, voter: mine < 0,
       desks: r.crews.map(({ id, bot, name, color, seats }) => ({ id, bot, name, color, seats: seats ?? [] })), rot: r.rot, wide: r.map.wide,
       puddles: r.puddles.map((q) => ({ ...q, until: q.until === Infinity ? 1e9 : q.until })), boss: r.boss, snap: r.snapshot(),
     });
@@ -130,7 +135,7 @@ export class Room {
         if (r.t > r.voteAt) {
           const audience = this.humans().some((p) => p.online && this.raceOf(p) < 0), c = this.tally(), top = Math.max(...c);
           const pick = top ? KINDS.filter((_, i) => c[i] === top) : KINDS;
-          r.surprise(pick[Math.floor(Math.random() * pick.length)]); r.voteAt += audience ? VOTE_EVERY : AUTO_EVERY; voted ||= top > 0;
+          r.surprise(pick[Math.floor(Math.random() * pick.length)]); r.voteAt += audience ? VOTE_EVERY : AUTO_EVERY[this.level]; voted ||= top > 0;
         }
         for (const e of r.events) { if (e.k === 'swap') { r.rot++; this.seatAll(); } ch.emit('ev', e); }
         r.events = [];
@@ -144,15 +149,21 @@ export class Room {
     const tables = this.races.map((r) => r.standings());
     const row = (r, race) => ({ ...r, name: race.crews[r.i].name, color: race.crews[r.i].color, members: r.bot ? [] : this.members(r.crew).filter((p) => p.active).map((p) => p.name) });
     const through = this.advance ? qualifiers(tables, this.advance) : [];
-    for (const r of tables.flat()) if (!r.bot && r.time !== null && (!this.best || r.time < this.best.time)) this.best = { time: r.time, name: this.crew(r.crew).name };
-    this.through = through; this.phase = 'results'; this.nextAt = this.advance ? Date.now() + 14000 : 0;
-    this.results = { label: this.label, final: !this.advance, tables: tables.map((t, k) => t.map((r) => ({ ...row(r, this.races[k]), through: through.includes(r.crew) }))), best: this.best };
+    const final = !this.advance && this.level === LAST;
+    if (!this.advance) { // add this level to each team's total, and rank by that
+      for (const r of tables[0]) { const s = this.splits.get(r.crew) ?? []; s.push({ level: this.level, time: r.time, score: r.score }); this.splits.set(r.crew, s); r.splits = s; r.total = +s.reduce((a, b) => a + b.score, 0).toFixed(2); }
+      tables[0].sort((a, b) => a.total - b.total);
+      if (final) for (const r of tables[0]) if (!r.bot && r.splits.length === LAST && r.splits.every((s) => s.time !== null) && (!this.best || r.total < this.best.time)) this.best = { time: r.total, name: this.crew(r.crew).name };
+    }
+    this.through = through; this.phase = 'results'; this.nextAt = final ? 0 : Date.now() + 14000;
+    this.results = { label: this.label, level: this.level, advance: !!this.advance, final, tables: tables.map((t, k) => t.map((r) => ({ ...row(r, this.races[k]), through: through.includes(r.crew) }))), best: this.best };
     for (const p of this.humans()) { p.seat = null; p.down = 0; }
     this.push();
   }
   next() {
     if (this.phase !== 'results') return; this.nextAt = 0;
     if (this.advance) return this.nextRound(this.through);
+    if (this.level < LAST) { this.level++; return this.play([this.ids]); }
     this.phase = 'lobby'; this.races = []; this.results = null; this.sweep(); this.tidy(); this.push();
   }
   sweep() {
