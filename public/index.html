@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>All Hands on Desk</title>
+<meta name="description" content="Four colleagues, one runaway office desk, four fire extinguishers. Punch out before the boss finds more work.">
+<meta name="theme-color" content="#6b3f24">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23c43a2c'/><path d='M5 13h22v4H5zM8 17h4v8H8zm12 0h4v8h-4z' fill='%23fff6dc'/><circle cx='16' cy='9' r='3' fill='%23f5a31c'/></svg>">
+<link rel="preload" href="/fonts/yatra-one-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body data-view="home">
+<main id="stage">
+  <canvas id="game" aria-label="The office, seen from above"></canvas>
+  <div id="hud" hidden>
+    <div class="clock"><b id="time">0:00.0</b><span id="pen"></span></div>
+    <div id="place"></div>
+    <div id="bar" aria-hidden="true"></div>
+  </div>
+  <div id="big" aria-live="assertive"></div>
+  <div id="memo" role="status"></div>
+  <div id="boss" aria-hidden="true"></div>
+  <aside id="board"></aside>
+</main>
+<section id="panel" hidden></section>
+<div id="sheet"></div>
+<button id="mute" type="button" aria-label="Sound"></button>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
